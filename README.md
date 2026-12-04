@@ -6,6 +6,7 @@
 Pull a case off the shelf, open it, and the disc slides out and plays.
 
 [![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-0078d4?style=for-the-badge&logo=windows&logoColor=white)](#download)
+[![Linux](https://img.shields.io/badge/Linux-AppImage-f2b36b?style=for-the-badge&logo=linux&logoColor=white)](#download)
 [![Jellyfin](https://img.shields.io/badge/Jellyfin-supported-00a4dc?style=for-the-badge&logo=jellyfin&logoColor=white)](#jellyfin)
 [![License: MIT](https://img.shields.io/badge/license-MIT-2bbd6e?style=for-the-badge)](LICENSE)
 
@@ -78,9 +79,12 @@ Crossfade, shuffle, repeat, a queue, a sleep timer and a mini player.
 
 ## Download
 
-The Windows app is a single `open-cd.exe` with no install needed. It needs Microsoft Edge WebView2, which comes with Windows 11 and up-to-date Windows 10. The app is not code-signed, so Windows SmartScreen may warn you the first time: choose *More info*, then *Run anyway*.
+Grab the latest build from the [Releases](https://github.com/txkex/Open-CD/releases) page:
 
-Your library, settings and caches are kept in `%APPDATA%\Open CD` (or `%APPDATA%\Album Shelf` if you used the app under its old name).
+- **Windows:** `OpenCD-<version>-portable.exe` runs without installing, or use `OpenCD-<version>-setup.exe` to install it. It needs Microsoft Edge WebView2, which comes with Windows 11 and up-to-date Windows 10. The app is not code-signed, so Windows SmartScreen may warn you the first time: choose *More info*, then *Run anyway*.
+- **Linux:** `OpenCD-<version>-x86_64.AppImage`. Make it executable (`chmod +x OpenCD-*.AppImage`) and run it. On Ubuntu 22.04 and newer you may also need `sudo apt install libfuse2` (`libfuse2t64` on 24.04).
+
+Your library, settings and caches are kept in `%APPDATA%\Open CD` on Windows and `~/.config/Open CD` on Linux.
 
 ## Using it
 
@@ -121,7 +125,7 @@ Album artwork and lyrics belong to their rights holders. This project doesn't sh
 
 ## Run from source
 
-Needs [Rust](https://rustup.rs) (stable) and, on Windows, the Visual Studio C++ build tools.
+Needs [Rust](https://rustup.rs) (stable). On Windows you also need the Visual Studio C++ build tools; on Linux, the WebKitGTK development packages (on Ubuntu: `libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev`).
 
 ```sh
 cd src-tauri
@@ -137,7 +141,15 @@ cd src-tauri
 cargo build --release
 ```
 
-The app is `src-tauri/target/release/open-cd.exe`. For an installer, install the Tauri CLI (`cargo install tauri-cli`) and run `cargo tauri build` in `src-tauri`; the setup .exe goes to `target/release/bundle/nsis/`.
+The app is `src-tauri/target/release/open-cd` (`.exe` on Windows). For an installer or AppImage, install the Tauri CLI (`cargo install tauri-cli`) and run `cargo tauri build --bundles nsis` on Windows or `cargo tauri build --bundles appimage` on Linux, in `src-tauri`. The files go to `target/release/bundle/`.
+
+### Publishing a release
+
+Releases are built by GitHub Actions (`.github/workflows/release.yml`):
+
+1. Change `version` in `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml`, and commit it.
+2. Tag the commit with the same number and push the tag: `git tag v0.5.0 && git push origin v0.5.0`
+3. The workflow builds the Windows exe, the installer and the Linux AppImage, and attaches them to a new GitHub release.
 
 To use your own app icon, replace `src-tauri/icons/icon.png` and `icon.ico` and rebuild.
 
