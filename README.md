@@ -114,7 +114,7 @@ For lyrics, put a `.lrc` file with the same name next to a song. Jellyfin songs 
 
 ## Privacy and network use
 
-Open CD has no accounts and no telemetry. Your library, settings and caches stay in the app's data folder. The only network requests are the Jellyfin server you choose to connect (it only talks to the address you enter) and optional lookups for artwork and lyrics, which can be switched off in Settings:
+Your library, settings and caches stay in the app's data folder on your computer. The app only goes online to reach the Jellyfin server you connect, and to look up artwork and lyrics from the services below. Those lookups can be switched off in Settings:
 
 - Artwork: Cover Art Archive, MusicBrainz, iTunes Search and Wikipedia
 - Lyrics: LRCLIB and lyrics.ovh
