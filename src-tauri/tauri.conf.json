@@ -1,0 +1,19 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Open CD",
+  "version": "0.5.0",
+  "identifier": "local.opencd",
+  "build": { "frontendDist": "../ui" },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [],
+    "security": { "csp": null }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis", "appimage"],
+    "category": "Music",
+    "copyright": "Copyright (c) 2026 txkex",
+    "icon": ["icons/icon.png", "icons/icon.ico"]
+  }
+}

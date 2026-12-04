@@ -1,0 +1,46 @@
+[package]
+name = "open-cd"
+version = "0.5.0"
+description = "A 3D shelf of CD cases for your local and Jellyfin music library"
+authors = ["txkex"]
+license = "MIT"
+edition = "2021"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-single-instance = "2"
+tauri-plugin-dialog = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+indexmap = { version = "2", features = ["serde"] }
+tokio = { version = "1", features = ["sync", "time", "fs", "macros", "rt"] }
+reqwest = { version = "0.12", features = ["json"] }
+lofty = "0.22"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "bmp", "gif"] }
+rayon = "1"
+regex = "1"
+url = "2"
+base64 = "0.22"
+uuid = { version = "1", features = ["v4"] }
+unicode-normalization = "0.1"
+open = "5"
+
+[target.'cfg(windows)'.dependencies]
+winreg = "0.56"
+webview2-com = "0.39"
+windows-core = "0.62"
+windows-sys = { version = "0.60", features = ["Win32_Foundation", "Win32_Security_Cryptography", "Win32_System_Memory"] }
+
+[features]
+default = ["custom-protocol"]
+custom-protocol = ["tauri/custom-protocol"]
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

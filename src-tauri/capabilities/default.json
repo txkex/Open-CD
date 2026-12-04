@@ -1,0 +1,6 @@
+{
+  "identifier": "default",
+  "description": "The shelf window may listen to backend events",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}

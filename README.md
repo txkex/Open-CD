@@ -1,19 +1,86 @@
-<p align="center">
-  <img src="docs/logo.png" alt="Open CD" width="420">
-</p>
+<div align="center">
 
-Your music library, from local folders or a Jellyfin server, as a shelf of 3D CD cases. Hover a case to pull it out and see the front cover, click it to open the case, and the disc slides out and plays. Lyrics, an equalizer and a visualizer are built in.
+<img src="docs/logo.png" width="420" alt="Open CD">
 
-![Open CD: a shelf of 3D CD cases](docs/screenshot.png)
+**Your music library as a shelf of CDs.**<br>
+Pull a case off the shelf, open it, and the disc slides out and plays.
+
+[![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-0078d4?style=for-the-badge&logo=windows&logoColor=white)](#download)
+[![Jellyfin](https://img.shields.io/badge/Jellyfin-supported-00a4dc?style=for-the-badge&logo=jellyfin&logoColor=white)](#jellyfin)
+[![License: MIT](https://img.shields.io/badge/license-MIT-2bbd6e?style=for-the-badge)](LICENSE)
+
+### [🌐 Website](https://txkex.github.io/Open-CD/) &nbsp;·&nbsp; [⬇️ Download](https://github.com/txkex/Open-CD/releases) &nbsp;·&nbsp; [🐞 Report a problem](https://github.com/txkex/Open-CD/issues)
+
+<br>
+
+<img src="docs/img/showcase.webp" width="100%" alt="Opening a CD on the Open CD shelf">
+
+</div>
+
+<br>
+
+## Features
+
+<table>
+<tr>
+<td width="50%" valign="top">
+
+### 💿 A shelf you can browse
+Every album is a 3D CD case. Hover to pull one out, click to open it, drag to turn it over.
+
+</td>
+<td width="50%" valign="top">
+
+### 📁 Your folders or Jellyfin
+Point it at your music folders, connect a Jellyfin server, or both on one shelf.
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+### 🖼️ Real artwork
+Covers, backs, booklets and disc prints from your files or found online, and you can set your own.
+
+</td>
+<td valign="top">
+
+### 🎤 Synced lyrics
+From `.lrc` files, your Jellyfin server or online.
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+### 🎚️ 10-band equalizer
+With presets, a preamp and a visualizer.
+
+</td>
+<td valign="top">
+
+### ⏯️ Made for listening
+Crossfade, shuffle, repeat, a queue, a sleep timer and a mini player.
+
+</td>
+</tr>
+</table>
+
+## How it works
+
+<table>
+<tr>
+<td width="33%" align="center"><img src="docs/img/shelf.jpg" alt="The shelf full of CD cases"><br><b>1. Fill the shelf</b><br>Choose your music folder or sign in to Jellyfin.</td>
+<td width="33%" align="center"><img src="docs/img/hover.jpg" alt="A case pulled out of the shelf"><br><b>2. Pull one out</b><br>Hover over a spine and the case slides forward.</td>
+<td width="33%" align="center"><img src="docs/img/open.jpg" alt="An open case with the disc out"><br><b>3. Press play</b><br>Click to open it. The disc slides out and plays.</td>
+</tr>
+</table>
 
 ## Download
 
-Grab the latest build from the [Releases](https://github.com/txkex/Open-CD/releases) page:
+The Windows app is a single `open-cd.exe` with no install needed. It needs Microsoft Edge WebView2, which comes with Windows 11 and up-to-date Windows 10. The app is not code-signed, so Windows SmartScreen may warn you the first time: choose *More info*, then *Run anyway*.
 
-- **Windows:** `OpenCD-<version>-portable.exe`. No install needed, just run it. The app is not code-signed, so Windows SmartScreen may warn you the first time: choose *More info*, then *Run anyway*.
-- **Linux:** `OpenCD-<version>-x86_64.AppImage`. Make it executable (`chmod +x OpenCD-*.AppImage`) and run it. On Ubuntu 22.04 and newer you may also need `sudo apt install libfuse2` (`libfuse2t64` on 24.04).
-
-macOS is not built right now.
+Your library, settings and caches are kept in `%APPDATA%\Open CD` (or `%APPDATA%\Album Shelf` if you used the app under its old name).
 
 ## Using it
 
@@ -54,44 +121,29 @@ Album artwork and lyrics belong to their rights holders. This project doesn't sh
 
 ## Run from source
 
-Needs [Node.js](https://nodejs.org) 18 or newer.
+Needs [Rust](https://rustup.rs) (stable) and, on Windows, the Visual Studio C++ build tools.
 
 ```sh
-git clone https://github.com/txkex/Open-CD.git
-cd Open-CD
-npm install
-npm start
+cd src-tauri
+cargo run --release
 ```
 
-`npm install` also copies the three.js browser build into `vendor/` (see `scripts/vendor.js`). On Windows you can use `run.bat` instead.
+The page lives in `ui/` (`index.html`, `shim.js` and `vendor/three.min.js`) and is built into the exe. The Rust backend in `src-tauri/src/` reads the library, serves audio and artwork, and does the network lookups.
 
-## Build the apps yourself
+## Build the app yourself
 
 ```sh
-npm run dist          # Windows portable .exe
-npm run dist:win      # Windows portable .exe and installer
-npm run dist:linux    # Linux AppImage
+cd src-tauri
+cargo build --release
 ```
 
-Output goes to `dist/`. Windows builds are made on Windows and the AppImage on Linux.
+The app is `src-tauri/target/release/open-cd.exe`. For an installer, install the Tauri CLI (`cargo install tauri-cli`) and run `cargo tauri build` in `src-tauri`; the setup .exe goes to `target/release/bundle/nsis/`.
 
-### Publishing a release
-
-Releases are built by GitHub Actions (`.github/workflows/release.yml`):
-
-1. Change `version` in `package.json`, commit it.
-2. Tag the commit with the same number and push the tag:
-   ```sh
-   git tag v0.4.0
-   git push origin v0.4.0
-   ```
-3. The workflow builds the Windows and Linux apps and attaches both to a new GitHub release.
-
-To use your own app icon, add a square `build/icon.png` (512×512 or larger) and rebuild. Without one, Electron's default icon is used.
+To use your own app icon, replace `src-tauri/icons/icon.png` and `icon.ico` and rebuild.
 
 ## Built with
 
-[Electron](https://www.electronjs.org), [three.js](https://threejs.org) (MIT) and [jsmediatags](https://github.com/aadsm/jsmediatags) (BSD-3-Clause).
+[Tauri](https://tauri.app), [three.js](https://threejs.org) (MIT), [lofty](https://github.com/Serial-ATA/lofty-rs) for tags and [image](https://github.com/image-rs/image) for artwork.
 
 ## License
 

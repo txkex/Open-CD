@@ -2,7 +2,7 @@ name: Build and release
 
 on:
   push:
-    tags: ['v*']          # pushing a tag like v0.3.0 builds both apps and publishes a release
+    tags: ['v*']          # pushing a tag like v0.5.0 builds both apps and publishes a release
   workflow_dispatch:       # or run it by hand from the Actions tab to just build (no release)
 
 permissions:
@@ -15,35 +15,58 @@ jobs:
       matrix:
         include:
           - os: windows-latest
-            script: dist
-          - os: ubuntu-latest
-            script: dist:linux
+            bundles: nsis
+          - os: ubuntu-22.04
+            bundles: appimage
     runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-          cache: npm
+      - name: Read the version
+        id: v
+        run: echo "v=$(node -p "require('./src-tauri/tauri.conf.json').version")" >> "$GITHUB_OUTPUT"
 
-      - name: Tag must match package.json version
+      - name: Tag must match the version
         if: startsWith(github.ref, 'refs/tags/')
-        shell: bash
+        run: '[ "v${{ steps.v.outputs.v }}" = "$GITHUB_REF_NAME" ] || { echo "Tag $GITHUB_REF_NAME does not match tauri.conf.json (${{ steps.v.outputs.v }})"; exit 1; }'
+
+      - name: Linux build libraries
+        if: runner.os == 'Linux'
         run: |
-          v="v$(node -p "require('./package.json').version")"
-          [ "$v" = "$GITHUB_REF_NAME" ] || { echo "Tag $GITHUB_REF_NAME does not match package.json ($v)"; exit 1; }
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev patchelf
 
-      - run: npm ci
+      - uses: dtolnay/rust-toolchain@stable
 
-      - run: npm run ${{ matrix.script }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Tauri CLI
+        run: cargo install tauri-cli --version "^2" --locked
+
+      - name: Build
+        working-directory: src-tauri
+        run: cargo tauri build --bundles ${{ matrix.bundles }}
+
+      - name: Collect the files
+        run: |
+          v=${{ steps.v.outputs.v }}; mkdir out; r=src-tauri/target/release
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            cp "$r/open-cd.exe" "out/OpenCD-$v-portable.exe"
+            cp "$r"/bundle/nsis/*.exe "out/OpenCD-$v-setup.exe"
+          else
+            cp "$r"/bundle/appimage/*.AppImage "out/OpenCD-$v-x86_64.AppImage"
+          fi
+          ls -l out
 
       - uses: actions/upload-artifact@v4
         with:
           name: build-${{ matrix.os }}
-          path: |
-            dist/*.exe
-            dist/*.AppImage
+          path: out/*
           if-no-files-found: error
 
   release:

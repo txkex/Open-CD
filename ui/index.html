@@ -1,6 +1,7 @@
 <!doctype html>
 <meta charset="utf-8">
 <title>Open CD</title>
+<script src="shim.js"></script>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
 :root{--glass:rgba(26,21,18,.86);--line:rgba(255,255,255,.09);--text:#f3eee8;--dim:rgba(243,238,232,.58);--acc:#f2b36b;--acc2:#ff7a59;--acc-rgb:242,179,107;--on-acc:#1d1209}
@@ -436,13 +437,11 @@ body.playing #fsc i{animation-play-state:running}
 <div id="tip" class="glass"></div>
 <div id="hint" class="glass">Scroll or A–Z to browse &nbsp;·&nbsp; Click a case to open &nbsp;·&nbsp; Drag to turn it &nbsp;·&nbsp; Esc to close</div>
 <script src="vendor/three.min.js"></script>
-<script>window.THREE||document.write('<script src="node_modules/three/build/three.min.js"><\/script>')</script>
-<script>window.THREE||document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"><\/script>')</script>
 <script>
 const $ = id => document.getElementById(id);
-if (!window.THREE) { $('err').textContent = 'three.js is missing. Run "npm install" once in this folder, then start again.'; throw new Error('three missing'); }
+if (!window.THREE) { $('err').textContent = 'The 3D engine failed to load. Reinstall Open CD.'; throw new Error('three missing'); }
 const api = window.shelf;
-if (!api) { $('err').textContent = 'This page needs the Open CD desktop shell. Start it with run.bat.'; throw new Error('no bridge'); }
+if (!api) { $('err').textContent = 'This page only runs inside the Open CD app.'; throw new Error('no bridge'); }
 
 // ---- settings: stored in the app's user-data folder, so they survive restarts ----
 const DEF = { per: 'auto', dl: 'instant', pane: 'tracks', vol: 1, muted: false, idx: true, sort: 'title', net: true, bsp: true, scr: false, style: 'walnut', bg: 'warm', open: 'classic', hover: 'pull', lsrc: 'auto', xfade: 0, logo: true, intro: true, para: true, spin: true, rescan: true, viz: true, vizs: 'bars', acc: 'amber', lyroff: 0, lo: {}, shuf: false, rep: 'off', prevRestart: true, rem: false, row: 0, olyr: true, eqOn: false, eqPre: 0, eqG: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], eqP: 'flat' };
@@ -454,8 +453,7 @@ const CW = 1.42, CH = 1.25, D = 0.1, P = 0.114;
 let ROWH = 1.7;
 let COLS = 36;
 const TZ = 0.03, LZ = 0.046, IN = 1.2, INX = 0.04;   // tray front z, lid z, inlay size, inlay centre x
-const fileUrl = p => { let s = p.replace(/\\/g, '/'); if (s[0] !== '/') s = '/' + s; return 'file://' + encodeURI(s).replace(/[?#]/g, c => encodeURIComponent(c)); };
-const imgUrl = p => 'shelf://f/?p=' + encodeURIComponent(p);
+const imgUrl = p => SHB + 'f/?p=' + encodeURIComponent(p);
 const COLL = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
@@ -560,6 +558,12 @@ function drawFx(now) {
 // textures
 function canvas(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
 function tex(c) { const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; return t; }
+// spines are drawn at 128x1024 but a spine on the shelf covers only ~30x350 screen pixels, so the GPU never samples the top mip level:
+// upload them at 64x512 (a quarter of the memory, same picture), and drop the canvas copy once it's on the GPU
+function spineTex(c) {
+  const h = canvas(64, 512), x = h.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(c, 0, 0, 64, 512);
+  const t = tex(h); t.onUpdate = () => { t.onUpdate = null; h.width = h.height = 1; }; return t;
+}
 function coverTex(a) {
   const c = canvas(256, 256), x = c.getContext('2d'), g = x.createLinearGradient(0, 0, 256, 256);
   g.addColorStop(0, '#2d3a55'); g.addColorStop(1, '#6b3a5a'); x.fillStyle = g; x.fillRect(0, 0, 256, 256);
@@ -605,7 +609,7 @@ function spineCanvas(a) {
 }
 function setSpine(a, c) {
   if (!a.on) return; kick();
-  const old = a.spine; a.spine = tex(c);
+  const old = a.spine; a.spine = spineTex(c);
   if (a.spMat) { a.spMat.map = a.spine; a.spMat.needsUpdate = true; }
   if (old) old.dispose();
 }
@@ -839,7 +843,13 @@ const paper = new THREE.MeshStandardMaterial({ color: 0xe8e4da, roughness: 0.8 }
 
 
 // artwork loading (shelf gets 256px, the open case gets a sharper one)
-function loadImg(src) { return new Promise((res, rej) => { const im = new Image(); im.crossOrigin = 'anonymous'; im.onload = () => res(im); im.onerror = rej; im.src = src; }); }
+function loadImg(src) {   // online scans come through the app (reliable, and it falls back to a smaller scan when a big one is missing)
+  const u = /^https?:\/\//.test(src || '') && !src.startsWith(SHB) ? SHB + 'w/?u=' + encodeURIComponent(src) : src;
+  return new Promise((res, rej) => { const im = new Image(); im.crossOrigin = 'anonymous'; im.onload = () => res(im); im.onerror = rej; im.src = u; });
+}
+// online scans: https (http ones are blocked as cross-site images), and the 1200px versions instead of 500px ones
+const hiUrl = u => typeof u !== 'string' ? u : u.replace(/^http:\/\/coverartarchive\.org\//, 'https://coverartarchive.org/').replace(/^(https:\/\/coverartarchive\.org\/.*)-(?:250|500)\.jpg$/, '$1-1200.jpg').replace(/^(https:\/\/is\d-ssl\.mzstatic\.com\/.*\/)600x600bb\.jpg$/, '$11200x1200bb.jpg');
+const hiArt = art => art && Object.fromEntries(Object.entries(art).map(([k, v]) => [k, hiUrl(v)]));
 const spineSrc = a => [(a.local || {}).spine, (a.art || {}).spine].filter(Boolean);
 async function applySpine(a) {
   if (a.noSpine || a.spining || a.spineKind === 'official') return;
@@ -860,7 +870,7 @@ async function applySpine(a) {
     if (e >= T) { const cw = sh * T; x.drawImage(src, (sw - cw) / 2, 0, cw, sh, 6, 10, 52, 492); }       // a little wider: crop the middle
     else { const w = 492 * e; x.drawImage(src, 0, 0, sw, sh, 6 + (52 - w) / 2, 10, w, 492); }            // thinner: fit, never stretch
     setSpine(a, c); a.realSpine = true; a.spineKind = 'official'; cacheSpine(a, c, 'o');
-  } catch (err) { a.realSpine = false; if (/not a spine/.test(err.message)) a.noSpine = true; }   // load trouble: keep the generated one for now, retry later
+  } catch (err) { a.realSpine = false; if (/not a spine/.test(err.message)) { a.noSpine = true; patch(a, { ns: urls.join('|') }); } }   // remembered, so the same picture isn't downloaded again on every start   // load trouble: keep the generated one for now, retry later
   a.spining = false;
 }
 // no spine scan? The back insert carries the title strip on its right edge (the spine side seen from behind): stretch it onto the spine
@@ -887,7 +897,7 @@ function cacheSpine(a, c, kind) { try { a.spc = kind; a.spv = Date.now(); api.ca
 async function loadCachedSpine(a) {
   if (a.spLoad) return; a.spLoad = 1;
   try {
-    const im = await loadImg(`shelf://s/${a.id}.${a.spc}.jpg?v=${a.spv || 0}`);
+    const im = await loadImg(`${SHB}s/${a.id}.${a.spc}.jpg?v=${a.spv || 0}`);
     if (!a.on || a.spineKind === 'official') return;
     const c = canvas(128, 1024); c.getContext('2d').drawImage(im, 0, 0, 128, 1024);
     setSpine(a, c); a.realSpine = true; a.spineKind = a.spc === 'o' ? 'official' : 'back';
@@ -915,7 +925,7 @@ async function pumpBack() {
   BQ.run = false;
 }
 const CK = { front: 'cu', disc: 'cd', back: 'cb', tray: 'ct', booklet: 'cl' };   // which saved-meta flag marks each custom picture
-function custUrl(a, k) { const t = a.m && a.m[CK[k]]; return !t ? null : k === 'disc' ? `shelf://d/${a.id}.jpg?v=${t}` : k === 'front' ? null : `shelf://u/${a.id}.${k}.jpg?v=${t}`; }
+function custUrl(a, k) { const t = a.m && a.m[CK[k]]; return !t ? null : k === 'disc' ? `${SHB}d/${a.id}.jpg?v=${t}` : k === 'front' ? null : `${SHB}u/${a.id}.${k}.jpg?v=${t}`; }
 function fitCover(im, w, h) { const c = canvas(w, h), x = c.getContext('2d'), k = Math.max(w / im.width, h / im.height), dw = im.width * k, dh = im.height * k; x.drawImage(im, (w - dw) / 2, (h - dh) / 2, dw, dh); return c; }
 async function hiRes(a) {
   const art = a.art || {}, loc = a.local || {}, ok = () => open && open.userData.album === a;
@@ -1026,7 +1036,7 @@ function fitCam() {
   camZ = Math.max(5.2, need); cam.position.z = camZ; cam.updateProjectionMatrix();   // (a case opens 3 units in front of the camera, so it can't come much closer than this)
 }
 function spineMesh(a) {
-  const spMat = new THREE.MeshStandardMaterial({ map: a.spine = tex(spineCanvas(a)), roughness: 0.35, envMapIntensity: 0.8 });
+  const spMat = new THREE.MeshStandardMaterial({ map: a.spine = spineTex(spineCanvas(a)), roughness: 0.35, envMapIntensity: 0.8 });
   const sp = new THREE.Mesh(GEO.spine, spMat); sp.rotation.y = -Math.PI / 2; sp.position.set(-CW / 2 - 0.0015, 0, 0.001);
   a.spMat = spMat; return sp;
 }
@@ -1092,7 +1102,7 @@ function clearGroup() {
 }
 function syncRows() {
   if (!group) return;
-  const c = -camY / ROWH, m = camZ * 0.4142 / ROWH + 0.9, r0 = Math.max(0, Math.floor(c - m)), r1 = Math.min(rows - 1, Math.ceil(c + m));
+  const c = -camY / ROWH, m = camZ * 0.4142 / ROWH + 0.6, r0 = Math.max(0, Math.floor(c - m)), r1 = Math.min(rows - 1, Math.ceil(c + m));
   for (const [r] of rowMap) if ((r < r0 - 1 || r > r1 + 1) && !(open && open.userData.row === r)) unmountRow(r);
   let added = false;
   for (let r = r0; r <= r1; r++) if (!rowMap.has(r)) { rowMap.set(r, { next: 0, cases: [] }); mountQ.push(r); added = true; }
@@ -1221,7 +1231,7 @@ const au = new Proxy({}, {
 });
 let tracks = [], idx = 0, errStreak = 0;
 let pAlbum = null, pCase = null, miniOn = false;   // the album that is playing, its case on the shelf, and whether the mini player is showing
-const audioUrl = p => 'shelf://a/?p=' + encodeURIComponent(p);   // served by the main process with CORS, so the equalizer is allowed to process it
+const audioUrl = p => SHB + 'a/?p=' + encodeURIComponent(p);   // served by the Rust backend with CORS, so the equalizer is allowed to process it
 function mark() { [...$('tl').children].forEach((d, i) => d.classList.toggle('on', i === idx)); const r = $('tl').children[idx]; if (r) r.scrollIntoView({ block: 'nearest' }); }
 let bag = [], hist = [], sleepEnd = false, metaFor = null;          // shuffle: songs not yet played / songs played so far (for Previous)
 const refillBag = except => { bag = tracks.map((_, i) => i).filter(i => i !== except); };
@@ -1796,18 +1806,20 @@ function loop(n) {
   requestAnimationFrame(loop);
 }
 
-// ---- library state (lives in the main process; this is the working copy) ----
+// ---- library state (lives in the Rust backend; this is the working copy) ----
 const BYID = new Map(); let LIB = [], ROOTS = [], TRACKS = 0, scanning = false;
 const strip = s => (s || '').replace(/^[^\p{L}\p{N}]+/u, '');
 function setCover(a) {
-  if (a.thumb) { a.cover = `shelf://c/${a.id}.jpg?v=${a.cv || 0}`; a.big = `shelf://b/${a.id}.jpg?v=${a.cv || 0}`; }
+  if (a.thumb) { a.cover = `${SHB}c/${a.id}.jpg?v=${a.cv || 0}`; a.big = `${SHB}b/${a.id}.jpg?v=${a.cv || 0}`; }
   else { a.big = null; a.cover = ((S.dl !== 'click' || a.opened) && a.art && a.art.front) || null; }
 }
 function hydrate(a) {
   a.local = Object.fromEntries(Object.entries(a.local || {}).map(([k, p]) => [k, imgUrl(p)]));
   a.m = a.m || {}; a.col = a.m.col || null; a.art = cachedArt(a);
   a.hay = (a.artist + ' ' + a.title + ' ' + a.tracks.map(t => t.t).join(' ')).toLowerCase();
-  a.sT = strip(a.title); a.sA = strip(a.artist); a.on = false; setCover(a); return a;
+  a.sT = strip(a.title); a.sA = strip(a.artist); a.on = false; setCover(a);
+  if (a.m.ns && a.m.ns === spineSrc(a).join('|')) a.noSpine = true;   // that 'spine' picture was already found not to be one
+  return a;
 }
 function coverReady(a) {
   setCover(a);
@@ -1868,7 +1880,7 @@ function refresh(keep) {
 }
 let dbt; $('q').oninput = () => { clearTimeout(dbt); dbt = setTimeout(() => refresh(false), 220); };
 
-// ---- per-album facts worth remembering (cover colour, online artwork), saved by the main process ----
+// ---- per-album facts worth remembering (cover colour, online artwork), saved by the Rust backend ----
 let PATCH = { albums: {}, photos: {} }, patchT, PHOTO = {};
 function flushPatch() { if (!Object.keys(PATCH.albums).length && !Object.keys(PATCH.photos).length) return; api.patchMeta(PATCH); PATCH = { albums: {}, photos: {} }; }
 const later = () => { clearTimeout(patchT); patchT = setTimeout(flushPatch, 2500); };
@@ -1878,7 +1890,7 @@ addEventListener('beforeunload', flushPatch);
 
 // ---- online artwork queue: albums on screen first, then the rest of the library, one request at a time ----
 const Q = { lo: [], run: false };
-const cachedArt = a => { const e = a.m && a.m.art; return e && (e.front || Date.now() - (e._t || 0) < 3 * 864e5) ? e : null; };   // an empty result is only trusted for 3 days
+const cachedArt = a => { const e = a.m && a.m.art; return e && (e.front || Date.now() - (e._t || 0) < 3 * 864e5) ? hiArt(e) : null; };   // an empty result is only trusted for 3 days
 function queueArt(a, force) {
   if (S.dl === 'click' && !force) return;
   if (a.art) { ensureCoverCached(a); return; }
@@ -1902,14 +1914,14 @@ async function pumpArt() {
   } finally { Q.run = false; stat(); }
 }
 function useArt(a, art) {
-  a.art = art; setCover(a); ensureCoverCached(a);
+  a.art = art = hiArt(art); setCover(a); ensureCoverCached(a);
   if (a.on && (!a.col || a.lm)) applyCover(a, !a.lm);          // straight onto the shelf from the download, no waiting for the disk cache
   if (art.spine && a.spineKind !== 'official' && a.on) applySpine(a);
   if (art.back && a.on) queueBack(a);
   if (open && open.userData.album === a) hiRes(a);
 }
 
-// ---- main-process events ----
+// ---- backend events ----
 api.on('lib:data', d => setLib(d, true));
 api.on('scan:state', s => { scanning = s.on; if (!s.on) { setProg(0); if (!LIB.length) { $('empty').classList.remove('hide'); $('empty').querySelector('p').textContent = 'No audio files found in that folder. Try another one.'; } } stat(); });
 api.on('scan:progress', p => { if (p.text) $('st').textContent = p.text; if (p.pct != null) setProg(p.pct); });
@@ -1962,8 +1974,9 @@ function cleanTitle(t) {
 const normT = t => t.toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]+/g, ' ').trim();
 async function mbSearch(title, artist, cd) {
   const q = encodeURIComponent('release:"' + title.replace(/"/g, '') + '" AND artist:"' + artist.replace(/"/g, '') + '"' + (cd ? ' AND format:CD' : ''));
-  const j = await (await fetch('https://musicbrainz.org/ws/2/release/?query=' + q + '&fmt=json&limit=25')).json();
-  return j.releases || [];
+  const r = await api.netJson('https://musicbrainz.org/ws/2/release/?query=' + q + '&fmt=json&limit=25');
+  if (!r || !r.ok) throw new Error('musicbrainz ' + (r && r.status));
+  return r.json.releases || [];
 }
 async function findArt(a) {
   const plain = cleanTitle(a.title), titles = plain === a.title ? [a.title] : [a.title, plain];
@@ -1985,21 +1998,22 @@ async function findArt(a) {
   for (const rel of rels.filter(r => rank(r) < 3).concat(rels.filter(r => rank(r) === 3).slice(0, 4)).slice(0, 14)) {
     if (want.every(k => best[k])) break;
     try {
-      const resp = await fetch('https://coverartarchive.org/release/' + rel.id);
-      if (!resp.ok) continue;
-      const c = await resp.json(); looked++;
-      const pick = (t, big) => { const im = c.images.find(i => i.types.includes(t)); return im && ((big && im.thumbnails['1200']) || im.thumbnails['500'] || im.thumbnails.large || im.image); };
-      const bk = c.images.filter(i => i.types.includes('Booklet')).map(im => im.thumbnails['500'] || im.thumbnails.large || im.image);
+      const resp = await api.netJson('https://coverartarchive.org/release/' + rel.id);
+      if (!resp || !resp.ok) continue;
+      const c = resp.json; looked++;
+      const pick = (t, big) => { const im = c.images.find(i => i.types.includes(t)); return im && (im.thumbnails['1200'] || im.thumbnails['500'] || im.thumbnails.large || im.image); };
+      const bk = c.images.filter(i => i.types.includes('Booklet')).map(im => im.thumbnails['1200'] || im.thumbnails['500'] || im.thumbnails.large || im.image);
       const o = { front: pick('Front'), back: pick('Back'), spine: pick('Spine', true), medium: pick('Medium'), tray: pick('Tray') || pick('Liner'), booklet: bk[1] || bk[0] };
       for (const k of want) if (!best[k] && o[k]) best[k] = o[k];
     } catch {}
   }
   if (!best.front) for (const t of titles) try {
-    const res = (await (await fetch('https://itunes.apple.com/search?entity=album&limit=8&term=' + encodeURIComponent(a.artist + ' ' + t))).json()).results || [];
+    const ir = await api.netJson('https://itunes.apple.com/search?entity=album&limit=8&term=' + encodeURIComponent(a.artist + ' ' + t)); if (!ir || !ir.ok) continue;
+    const res = ir.json.results || [];
     const an = normT(a.artist), pn = normT(plain);
     const ok = res.filter(r => { const ra = normT(r.artistName || ''); return ra.includes(an) || an.includes(ra); });
     const r = ok.find(r => normT(r.collectionName || '') === pn) || ok.find(r => normT(cleanTitle(r.collectionName || '')) === pn) || ok.find(r => normT(r.collectionName || '').includes(pn)) || ok[0];
-    if (r) { best.front = r.artworkUrl100.replace('100x100', '600x600'); break; }
+    if (r) { best.front = r.artworkUrl100.replace('100x100', '1200x1200'); break; }
   } catch {}
   return best;
 }

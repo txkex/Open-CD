@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Open CD: your music, on a shelf</title>
+<meta name="description" content="Open CD turns your music library into a shelf of 3D CD cases. Pull one out, open it, and the disc slides out and plays. For Windows, with Jellyfin support.">
+<meta property="og:title" content="Open CD">
+<meta property="og:description" content="Your music library as a shelf of CDs.">
+<meta property="og:image" content="img/hover.jpg">
+<link rel="icon" href="img/favicon.svg" type="image/svg+xml">
+<script>document.documentElement.classList.add('js')</script>
+<style>
+:root{
+  --bg:#110d0a;--bg2:#19130f;--card:rgba(255,255,255,.035);--ink:#f3eee8;--dim:rgba(243,238,232,.6);--faint:rgba(243,238,232,.09);
+  --acc:#f2b36b;--acc2:#ff7a59;--on:#1d1209;
+  --disc:conic-gradient(from 20deg,#e9e4ef,#b9d6f2,#f1c9e6,#fde9b8,#c7f0dc,#bcd3f7,#f0c6e4,#e9e4ef);
+  --display:"Segoe UI Variable Display","Segoe UI",system-ui,-apple-system,sans-serif;
+}
+*{box-sizing:border-box;margin:0}
+html{scroll-behavior:smooth}
+body{background:var(--bg);color:var(--ink);font:17px/1.6 "Segoe UI",system-ui,-apple-system,sans-serif;overflow-x:hidden}
+a{color:inherit}
+img{display:block;max-width:100%;height:auto}
+code{font:.92em Consolas,monospace;background:rgba(255,255,255,.07);padding:.1em .4em;border-radius:5px}
+.wrap{width:min(1160px,92vw);margin:0 auto}
+
+/* backdrop: warm light plus a fine grain */
+body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
+  background:radial-gradient(900px 600px at 80% 0%,rgba(255,122,89,.15),transparent 65%),radial-gradient(800px 600px at 0% 35%,rgba(242,179,107,.07),transparent 70%)}
+body::after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:.05;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
+
+/* nav */
+nav{position:sticky;top:0;z-index:20;backdrop-filter:blur(16px) saturate(1.4);background:rgba(17,13,10,.7);border-bottom:1px solid var(--faint)}
+nav .wrap{display:flex;align-items:center;gap:24px;height:64px}
+.brand{display:flex;align-items:center;gap:10px;font:700 18px var(--display);text-decoration:none}
+.brand i{width:26px;height:26px;border-radius:50%;background:radial-gradient(circle,#19130f 0 17%,transparent 18%),var(--disc);animation:spin 6s linear infinite}
+.brand b{color:var(--acc)}
+nav .links{margin-left:auto;display:flex;align-items:center;gap:24px;font-size:15px}
+nav .links a{text-decoration:none;color:var(--dim);transition:color .2s}nav .links a:hover{color:var(--ink)}
+nav .links .btn{padding:8px 16px;font-size:14px;color:var(--on)}
+.btn{display:inline-flex;align-items:center;gap:10px;padding:13px 22px;border-radius:999px;font:600 16px var(--display);text-decoration:none;border:1px solid var(--faint);transition:transform .2s,filter .2s,background .2s,box-shadow .2s;cursor:pointer}
+.btn:hover{transform:translateY(-2px)}
+.btn.primary{background:linear-gradient(135deg,var(--acc),var(--acc2));color:var(--on);border:0;box-shadow:0 10px 30px -10px rgba(255,122,89,.6)}
+.btn.primary:hover{filter:brightness(1.08);box-shadow:0 16px 40px -12px rgba(255,122,89,.75)}
+.btn.ghost{background:rgba(255,255,255,.03)}.btn.ghost:hover{background:rgba(242,179,107,.12)}
+.btn svg{width:18px;height:18px}
+
+/* hero */
+.hero{display:grid;grid-template-columns:.9fr 1.1fr;gap:30px;align-items:center;padding:80px 0 40px;min-height:640px}
+.pill{display:inline-flex;align-items:center;gap:8px;padding:6px 14px 6px 8px;border-radius:999px;border:1px solid var(--faint);background:var(--card);font:600 13px var(--display);color:var(--dim)}
+.pill i{width:18px;height:18px;border-radius:50%;background:radial-gradient(circle,#19130f 0 18%,transparent 19%),var(--disc)}
+h1{font:800 clamp(46px,6.2vw,84px)/1 var(--display);letter-spacing:-.035em;margin:22px 0 22px}
+h1 em{font-style:normal;background:linear-gradient(120deg,var(--acc),var(--acc2));-webkit-background-clip:text;background-clip:text;color:transparent}
+.lede{font-size:20px;color:var(--dim);max-width:27em}
+.cta{display:flex;gap:14px;flex-wrap:wrap;margin-top:34px}
+.small{font-size:14px;color:var(--dim);margin-top:18px}
+
+/* the rack: CDs on a shelf you can pull out and play, like in the app */
+.rackwrap{position:relative;height:600px;padding-top:110px;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.rack{--gap:125px;position:relative;display:flex;align-items:flex-end;height:330px;padding:0 10px;perspective:1300px;perspective-origin:50% 30%;transform-style:preserve-3d}
+.rack::after{content:"";position:absolute;left:-30px;right:-30px;bottom:-14px;height:14px;border-radius:3px;background:linear-gradient(#3a2e26,#221a15);box-shadow:0 30px 50px -10px rgba(0,0,0,.8);transform:translateZ(0)}
+.cd{--w:44px;--d:250px;--h:290px;position:relative;width:var(--w);height:var(--h);transform-style:preserve-3d;cursor:pointer;
+  transition:transform .65s cubic-bezier(.2,.8,.2,1);transform:rotateX(0)}
+.cd .sp,.cd .cv{position:absolute;top:0;height:100%;backface-visibility:hidden;border-radius:3px}
+.cd .sp{left:0;width:100%;transform:translateZ(calc(var(--d)/2));background:var(--sp);box-shadow:inset 0 0 0 1px rgba(255,255,255,.12),inset 3px 0 0 rgba(255,255,255,.18),inset -3px 0 0 rgba(0,0,0,.25);
+  display:flex;align-items:center;justify-content:center;padding:14px 0;writing-mode:vertical-rl;font:700 13px var(--display);letter-spacing:.06em;color:var(--spc,#fff);white-space:nowrap;overflow:hidden}
+.cd .sp small{font-size:10px;letter-spacing:.2em;opacity:.7}
+.cd .cv{left:calc((var(--w) - var(--d))/2);width:var(--d);transform:rotateY(90deg) translateZ(calc(var(--w)/2));overflow:visible}
+.cv .face{position:absolute;inset:0;border-radius:3px;z-index:1;background:var(--art);box-shadow:inset 0 0 0 1px rgba(255,255,255,.14),0 20px 40px -10px rgba(0,0,0,.6)}
+.cv .shine{position:absolute;inset:0;border-radius:3px;background:linear-gradient(125deg,rgba(255,255,255,.28),rgba(255,255,255,0) 35%,rgba(255,255,255,0) 70%,rgba(255,255,255,.08));pointer-events:none;z-index:2}
+.cv .t{position:absolute;left:18px;right:18px;bottom:16px;z-index:3;font:800 25px/1.05 var(--display);letter-spacing:-.02em;color:var(--cvc,#fff);text-shadow:0 2px 20px rgba(0,0,0,.25)}
+.cv .t small{display:block;font:600 10px var(--display);letter-spacing:.22em;opacity:.75;margin-bottom:6px}
+.cv .disc{position:absolute;top:10px;left:10px;width:230px;height:230px;border-radius:50%;z-index:0;
+  background:radial-gradient(circle,transparent 0 10%,#d9d6dc 10.5% 13%,rgba(0,0,0,.25) 13.2% 14%,transparent 14.2%),var(--disc);
+  -webkit-mask:radial-gradient(circle,transparent 0 6.5%,#000 7%);mask:radial-gradient(circle,transparent 0 6.5%,#000 7%);
+  box-shadow:0 10px 30px rgba(0,0,0,.4);transition:transform .7s cubic-bezier(.2,.8,.2,1)}
+.cv .disc::after{content:"";position:absolute;inset:0;border-radius:50%;background:conic-gradient(transparent 0 40deg,rgba(255,255,255,.55) 60deg,transparent 80deg 220deg,rgba(255,255,255,.35) 240deg,transparent 260deg);animation:spin 2.2s linear infinite;animation-play-state:paused}
+/* pulled out: the case turns to face you */
+.cd.out{transform:translateZ(150px) translateY(-14px) rotateY(-90deg)}
+.cd.out ~ .cd{transform:translateX(var(--gap))}
+.cd.before{transform:translateX(calc(var(--gap) * -1))}
+/* playing: the disc slides out of the case and spins */
+.cd.play .disc{transform:translateY(-118px)}
+.cd.play .disc::after{animation-play-state:running}
+.cd:not(.out) .sp{transition:filter .2s}
+.rack:hover .cd:not(.out) .sp{filter:brightness(.8)}
+.rack .cd:not(.out):hover .sp{filter:brightness(1.15)}
+
+/* now playing bar under the rack */
+.np{margin-top:46px;display:flex;align-items:center;gap:14px;min-width:min(440px,90%);padding:12px 18px 12px 12px;border-radius:16px;border:1px solid var(--faint);background:rgba(25,19,15,.7);backdrop-filter:blur(12px);transition:border-color .3s}
+.np.on{border-color:rgba(242,179,107,.35)}
+.np .art{width:44px;height:44px;border-radius:8px;background:var(--art,#2a211b);flex:none;transition:background .3s}
+.np b{display:block;font:700 15px var(--display)}
+.np span{font-size:13px;color:var(--dim)}
+.np .eq{margin-left:auto;display:flex;align-items:flex-end;gap:3px;height:20px;flex:none}
+.np .eq i{width:3px;height:30%;border-radius:2px;background:var(--acc);transition:height .2s}
+.np.on .eq i{animation:bar .9s ease-in-out infinite alternate}
+.np.on .eq i:nth-child(2){animation-delay:-.3s}.np.on .eq i:nth-child(3){animation-delay:-.6s}.np.on .eq i:nth-child(4){animation-delay:-.15s}
+.hint{margin-top:12px;font-size:13px;color:var(--dim);opacity:.8}
+@keyframes bar{0%{height:20%}100%{height:100%}}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* showcase */
+.screen{position:relative;border-radius:20px;padding:8px;background:linear-gradient(160deg,rgba(255,255,255,.12),rgba(255,255,255,.02));box-shadow:0 60px 120px -40px rgba(0,0,0,.9),0 0 140px -40px rgba(255,122,89,.4)}
+.screen img{border-radius:14px;width:100%}
+
+section{padding:120px 0 0}
+.eyebrow{font:600 13px var(--display);letter-spacing:.26em;text-transform:uppercase;color:var(--acc)}
+h2{font:800 clamp(34px,4.4vw,56px)/1.05 var(--display);letter-spacing:-.03em;margin:12px 0 14px}
+.sub{color:var(--dim);font-size:19px;max-width:36em}
+
+/* bento grid with a light that follows the pointer */
+.bento{display:grid;grid-template-columns:repeat(3,1fr);grid-auto-rows:minmax(250px,auto);gap:18px;margin-top:50px}
+.tile{position:relative;overflow:hidden;border-radius:22px;padding:30px;background:var(--card);border:1px solid var(--faint);isolation:isolate;transition:transform .35s cubic-bezier(.2,.8,.2,1),border-color .3s}
+.tile::before{content:"";position:absolute;inset:0;z-index:-1;opacity:0;transition:opacity .3s;background:radial-gradient(420px circle at var(--mx,50%) var(--my,50%),rgba(242,179,107,.13),transparent 60%)}
+.tile:hover{border-color:rgba(242,179,107,.3);transform:translateY(-4px)}.tile:hover::before{opacity:1}
+.tile h3{font:700 23px/1.2 var(--display);margin-bottom:8px}
+.tile p{color:var(--dim);font-size:16px;max-width:30em}
+.tile.wide{grid-column:span 2}
+.tile.tall{grid-row:span 2}
+.tile .ico{width:42px;height:42px;border-radius:12px;display:grid;place-items:center;margin-bottom:18px;background:rgba(242,179,107,.12);color:var(--acc)}
+.tile .ico svg{width:22px;height:22px}
+.shot{position:absolute;right:-40px;bottom:-30px;width:62%;border-radius:12px;box-shadow:0 20px 60px rgba(0,0,0,.6);transform:rotate(-4deg);transition:transform .5s cubic-bezier(.2,.8,.2,1)}
+.tile:hover .shot{transform:rotate(-2deg) translateY(-8px) scale(1.02)}
+.tile.wide{min-height:300px}.tile.wide>div{max-width:42%}
+/* lyrics tile */
+.lyr{margin-top:22px;display:grid;gap:6px;font:700 21px/1.3 var(--display)}
+.lyr span{color:rgba(243,238,232,.25);transition:color .4s,transform .4s;transform-origin:left}
+.lyr span.on{color:var(--ink);transform:scale(1.04)}
+/* eq tile */
+.bands{display:flex;align-items:flex-end;gap:7px;height:110px;margin-top:24px}
+.bands i{flex:1;border-radius:5px 5px 2px 2px;background:linear-gradient(to top,var(--acc2),var(--acc));height:var(--v);transition:height .6s cubic-bezier(.2,.8,.2,1);opacity:.9}
+.tile:hover .bands i{height:calc(100% - var(--v) + 12%)}
+.eqlbl{display:flex;justify-content:space-between;font-size:11px;color:var(--dim);margin-top:6px}
+/* artwork tile: cover, back, booklet and disc fan out */
+.fan{position:relative;height:150px;margin-top:26px}
+.fan i{position:absolute;left:50%;top:0;width:120px;height:120px;margin-left:-60px;border-radius:6px;box-shadow:0 12px 30px rgba(0,0,0,.5);transition:transform .5s cubic-bezier(.2,.8,.2,1)}
+.fan i:nth-child(1){background:linear-gradient(135deg,#ff7a59,#7b2d5e);transform:rotate(-14deg) translateX(-50px)}
+.fan i:nth-child(2){background:linear-gradient(135deg,#2c5364,#0f2027);transform:rotate(-4deg) translateX(-16px)}
+.fan i:nth-child(3){background:linear-gradient(135deg,#f2b36b,#e05a47);transform:rotate(6deg) translateX(18px)}
+.fan i:nth-child(4){border-radius:50%;background:radial-gradient(circle,#19130f 0 9%,#d9d6dc 9.5% 12%,transparent 12.5%),var(--disc);transform:rotate(14deg) translateX(52px)}
+.tile:hover .fan i:nth-child(1){transform:rotate(-22deg) translateX(-92px)}
+.tile:hover .fan i:nth-child(2){transform:rotate(-8deg) translateX(-32px) translateY(-6px)}
+.tile:hover .fan i:nth-child(3){transform:rotate(8deg) translateX(32px) translateY(-6px)}
+.tile:hover .fan i:nth-child(4){transform:rotate(200deg) translateX(-94px)}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
+.chips span{padding:6px 13px;border-radius:999px;font:600 13px var(--display);background:rgba(242,179,107,.09);color:var(--acc);border:1px solid rgba(242,179,107,.18)}
+
+/* three steps */
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-top:50px;counter-reset:s}
+.step{border-radius:22px;overflow:hidden;background:var(--card);border:1px solid var(--faint);transition:transform .35s cubic-bezier(.2,.8,.2,1),border-color .3s}
+.step:hover{transform:translateY(-6px);border-color:rgba(242,179,107,.3)}
+.step figure{overflow:hidden;margin:0}.step img{aspect-ratio:16/10;object-fit:cover;width:100%;transition:transform .6s cubic-bezier(.2,.8,.2,1)}
+.step:hover img{transform:scale(1.06)}
+.step div{padding:22px 26px 26px}
+.step em{font:800 13px var(--display);font-style:normal;color:var(--acc)}
+.step h3{font:700 22px var(--display);margin:4px 0 6px}
+.step p{color:var(--dim);font-size:16px}
+
+/* last call */
+.final{text-align:center;position:relative;overflow:hidden;border-radius:32px;padding:110px 30px;margin-bottom:40px;background:radial-gradient(700px 340px at 50% 110%,rgba(255,122,89,.3),transparent 70%),var(--card);border:1px solid var(--faint)}
+.final .big{width:200px;height:200px;margin:0 auto 34px;border-radius:50%;background:radial-gradient(circle,#1a1410 0 8%,#d9d6dc 8.5% 11%,transparent 11.5%),var(--disc);box-shadow:0 30px 80px -20px rgba(0,0,0,.8),0 0 80px -10px rgba(241,201,230,.35);animation:spin 7s linear infinite}
+.final .cta{justify-content:center}
+
+footer{padding:40px 0 60px;color:var(--dim);font-size:14px}
+footer .wrap{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap;border-top:1px solid var(--faint);padding-top:30px}
+footer a{text-decoration:none}footer a:hover{color:var(--ink)}
+
+.js .rise{opacity:0;transform:translateY(30px);transition:opacity .8s,transform .8s cubic-bezier(.2,.8,.2,1)}
+.js .rise.in{opacity:1;transform:none}
+
+@media (max-width:960px){
+  .hero{grid-template-columns:minmax(0,1fr);padding-top:50px;text-align:left}.rackwrap{overflow:hidden}
+  .bento,.steps{grid-template-columns:1fr}.tile.wide,.tile.tall{grid-column:auto;grid-row:auto}.tile.wide>div{max-width:none}.shot{position:relative;right:auto;bottom:auto;width:100%;margin-top:24px;transform:none}
+}
+@media (max-width:560px){
+  h1{font-size:44px}.lede{font-size:18px}.cta{flex-direction:column}.cta .btn{justify-content:center}
+  .rackwrap{height:auto;padding:250px 0 10px}
+  .rack{--gap:0px;height:210px;perspective:900px}
+  .cd{--w:34px;--d:180px;--h:200px}.cd .sp{font-size:11px}
+  .cd.out{transform:translateX(var(--cx,0px)) translateY(-232px) translateZ(30px) rotateY(-90deg)}
+  .cd.out ~ .cd,.cd.before{transform:none}
+  .cv .disc{width:164px;height:164px;top:8px;left:8px}.cv .t{font-size:20px;left:14px;bottom:12px}
+  .cd.play .disc{transform:translateX(70px)}
+  .np{margin-top:28px;width:100%}
+  .hint{display:none}
+  section{padding-top:80px}.tile{padding:24px}.final{padding:70px 22px;border-radius:24px}.final .big{width:150px;height:150px}
+  .screen{padding:5px;border-radius:14px}.screen img{border-radius:10px}
+}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+  .js .rise{opacity:1;transform:none}
+}
+</style>
+</head>
+<body>
+
+<nav><div class="wrap">
+  <a class="brand" href="#"><i></i>Open <b>CD</b></a>
+  <div class="links">
+    <a href="https://github.com/txkex/Open-CD">GitHub</a>
+    <a class="btn primary" href="https://github.com/txkex/Open-CD/releases">Download</a>
+  </div>
+</div></nav>
+
+<header class="wrap hero">
+  <div>
+    <span class="pill"><i></i>Free and open source for Windows</span>
+    <h1>Your music,<br><em>on a shelf.</em></h1>
+    <p class="lede">Open CD turns your music library into a shelf of CD cases. Pull one out, open it, and the disc slides out and plays.</p>
+    <div class="cta">
+      <a class="btn primary" href="https://github.com/txkex/Open-CD/releases"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0-5-5m5 5 5-5M4 20h16"/></svg>Download for Windows</a>
+      <a class="btn ghost" href="https://github.com/txkex/Open-CD"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 .5a11.5 11.5 0 0 0-3.64 22.42c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.52-1.33-1.28-1.68-1.28-1.68-1.04-.71.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.56-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.84 1.19 3.1 0 4.42-2.69 5.39-5.25 5.68.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5Z"/></svg>View on GitHub</a>
+    </div>
+    <p class="small">Works with your music folders or a Jellyfin server.</p>
+  </div>
+
+  <div class="rackwrap">
+    <div class="rack" id="rack"></div>
+    <div class="np" id="np" aria-live="polite">
+      <div class="art"></div>
+      <div><b id="npt">Pick a CD</b><span id="npd">Pick one from the shelf.</span></div>
+      <div class="eq"><i></i><i></i><i></i><i></i></div>
+    </div>
+    <div class="hint">Hover to pull one out · click to play</div>
+  </div>
+</header>
+
+<div class="wrap rise">
+  <div class="screen"><img src="img/showcase.webp" alt="Opening a CD on the Open CD shelf: a case slides out, opens, and the disc comes out" loading="lazy" width="1280" height="673"></div>
+</div>
+
+<section id="features" class="wrap rise">
+  <div class="eyebrow">Features</div>
+  <h2>A player that treats albums like albums.</h2>
+  <div class="bento">
+    <div class="tile wide">
+      <div>
+        <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="4" width="4" height="16" rx="1"/><rect x="9" y="4" width="4" height="16" rx="1"/><path d="m16 5 4 1-3 14-4-1z"/></svg></div>
+        <h3>A shelf you can browse</h3>
+        <p>Every album is a 3D CD case. Hover to pull one out, click to open it, drag to turn it over.</p>
+      </div>
+      <img class="shot" src="img/hover.jpg" alt="A case pulled out of the shelf" loading="lazy">
+    </div>
+    <div class="tile tall">
+      <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h10M4 12h16M4 18h12"/></svg></div>
+      <h3>Synced lyrics</h3>
+      <p>From <code>.lrc</code> files, your Jellyfin server, or looked up online.</p>
+      <div class="lyr" id="lyr"><span>The words light up</span><span>right as they're sung,</span><span>line after line,</span><span>in time with the song.</span><span>Click one to jump there.</span></div>
+    </div>
+    <div class="tile">
+      <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 21V14M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M2 14h4M10 8h4M18 16h4"/></svg></div>
+      <h3>10-band equalizer</h3>
+      <p>With presets, a preamp and a visualizer.</p>
+      <div class="bands"><i style="--v:62%"></i><i style="--v:74%"></i><i style="--v:58%"></i><i style="--v:40%"></i><i style="--v:34%"></i><i style="--v:38%"></i><i style="--v:50%"></i><i style="--v:64%"></i><i style="--v:72%"></i><i style="--v:80%"></i></div>
+      <div class="eqlbl"><span>31 Hz</span><span>1 kHz</span><span>16 kHz</span></div>
+    </div>
+    <div class="tile">
+      <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-5-5L5 21"/></svg></div>
+      <h3>Real artwork</h3>
+      <p>Covers, backs, booklets and disc prints from your files or found online. Set your own any time.</p>
+      <div class="fan"><i></i><i></i><i></i><i></i></div>
+    </div>
+    <div class="tile">
+      <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 7h6l2 2h10v10H3z"/></svg></div>
+      <h3>Your folders</h3>
+      <p>Albums are grouped by folder, so messy tags don't split them. <code>CD 1</code> and <code>Disc 2</code> subfolders stay together.</p>
+      <div class="chips"><span>MP3</span><span>FLAC</span><span>M4A</span><span>AAC</span><span>OGG</span><span>Opus</span><span>WAV</span></div>
+    </div>
+    <div class="tile">
+      <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M7 18a5 5 0 1 1 1-9.9A6 6 0 0 1 19 10a4 4 0 0 1-1 8z"/></svg></div>
+      <h3>Jellyfin built in</h3>
+      <p>Connect your server and its albums join the shelf next to your folders.</p>
+      <div class="chips"><span>Original files</span><span>Password never stored</span><span>Sync any time</span></div>
+    </div>
+    <div class="tile">
+      <div>
+        <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg></div>
+        <h3>Made for listening</h3>
+        <p>Everything you'd expect, and a mini player that keeps the music going while you browse.</p>
+        <div class="chips"><span>Crossfade</span><span>Shuffle</span><span>Repeat</span><span>Queue</span><span>Sleep timer</span><span>Mini player</span><span>Search</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="how" class="wrap rise">
+  <div class="eyebrow">How it works</div>
+  <h2>Pick it. Pull it. Play it.</h2>
+  <div class="steps">
+    <div class="step"><figure><img src="img/shelf.jpg" alt="The shelf full of CD cases" loading="lazy"></figure><div><em>01</em><h3>Fill the shelf</h3><p>Choose your music folder or sign in to Jellyfin. Your albums line up as CDs.</p></div></div>
+    <div class="step"><figure><img src="img/hover.jpg" alt="A CD case pulled out of the shelf, showing its cover" loading="lazy"></figure><div><em>02</em><h3>Pull one out</h3><p>Hover over a spine and the case slides forward to show its cover.</p></div></div>
+    <div class="step"><figure><img src="img/open.jpg" alt="An open CD case with the disc out and the track list beside it" loading="lazy"></figure><div><em>03</em><h3>Press play</h3><p>Click to open the case. The disc slides out and the album starts.</p></div></div>
+  </div>
+</section>
+
+<section class="wrap rise">
+  <div class="final">
+    <div class="big" aria-hidden="true"></div>
+    <h2>Give your music a shelf.</h2>
+    <p class="sub" style="margin:0 auto">Free and open source, for Windows.</p>
+    <div class="cta">
+      <a class="btn primary" href="https://github.com/txkex/Open-CD/releases">Download for Windows</a>
+      <a class="btn ghost" href="https://github.com/txkex/Open-CD">Source code</a>
+    </div>
+  </div>
+</section>
+
+<footer><div class="wrap">
+  <span>Open CD · <a href="https://github.com/txkex/Open-CD/blob/main/LICENSE">MIT license</a></span>
+  <span><a href="https://github.com/txkex/Open-CD">GitHub</a> · <a href="https://github.com/txkex/Open-CD/issues">Report a problem</a></span>
+</div></footer>
+
+<script>
+// the rack: each CD is one of the app's features
+const CDS = [
+  ['The Shelf', 'Browse', 'linear-gradient(160deg,#ff9a62,#c2185b 55%,#4a148c)', '#e65c4f', 'Every album as a 3D case.'],
+  ['Jellyfin', 'Stream', 'linear-gradient(200deg,#00c6ff,#3a47d5 60%,#1a1446)', '#2f6fd8', 'Your server, on the same shelf.'],
+  ['Synced Lyrics', 'Sing', 'radial-gradient(circle at 30% 30%,#fde9b8,#f2b36b 35%,#7a3b1d 80%)', '#c9853e', 'Lines light up in time.'],
+  ['10-Band EQ', 'Tune', 'linear-gradient(180deg,#0f2027,#203a43 50%,#2c5364)', '#25495a', 'Presets, a preamp and a visualizer.'],
+  ['Real Artwork', 'Look', 'conic-gradient(from 200deg at 70% 30%,#f1c9e6,#b9d6f2,#c7f0dc,#fde9b8,#f1c9e6)', '#b7a3d6', 'Covers, booklets and disc prints.', '#2b1f16'],
+  ['Crossfade', 'Flow', 'linear-gradient(135deg,#232526,#414345)', '#3a3c3d', 'One song melts into the next.'],
+  ['Mini Player', 'Keep going', 'linear-gradient(150deg,#ff7a59,#f2b36b)', '#f09a5f', 'Music keeps playing while you browse.', '#1d1209'],
+  ['Your Folders', 'Bring', 'linear-gradient(170deg,#3d2b1f,#8a5a2e 60%,#e0b07a)', '#6d4524', 'MP3, FLAC, M4A, AAC, OGG, Opus, WAV.'],
+];
+const rack = document.getElementById('rack'), np = document.getElementById('np');
+const npt = document.getElementById('npt'), npd = document.getElementById('npd'), npa = np.querySelector('.art');
+const touch = matchMedia('(hover: none)').matches;
+let out = null, playing = null;
+CDS.forEach(([t, k, art, sp, d, ink]) => {
+  const el = document.createElement('div');
+  el.className = 'cd'; el.tabIndex = 0; el.setAttribute('role', 'button'); el.setAttribute('aria-label', t);
+  el.style.setProperty('--art', art); el.style.setProperty('--sp', sp); if (ink) { el.style.setProperty('--cvc', ink); el.style.setProperty('--spc', ink); }
+  el.innerHTML = `<div class="sp"><span>${t}</span></div><div class="cv"><div class="disc"></div><div class="face"></div><div class="shine"></div><div class="t"><small>${k.toUpperCase()}</small>${t}</div></div>`;
+  el._d = d;
+  rack.appendChild(el);
+});
+const pull = el => {
+  if (out === el) return;
+  if (out) { out.classList.remove('out', 'play'); }
+  out = el; playing = null; np.classList.remove('on');
+  const kids = [...rack.children], at = kids.indexOf(el); kids.forEach((c, i) => c.classList.toggle('before', el && i < at));
+  if (!el) { npt.textContent = 'Pick a CD'; npd.textContent = touch ? 'Tap a spine to play it.' : 'Hover over a spine to pull it out.'; npa.style.background = ''; return; }
+  el.style.setProperty('--cx', rack.clientWidth / 2 - (el.offsetLeft + el.offsetWidth / 2) + 'px');
+  el.classList.add('out');
+  npt.textContent = el.getAttribute('aria-label'); npd.textContent = touch ? 'Tap to play' : 'Click to play'; npa.style.background = el.style.getPropertyValue('--art');
+};
+const play = el => {
+  if (out !== el) pull(el);
+  const on = !el.classList.contains('play');
+  el.classList.toggle('play', on); np.classList.toggle('on', on);
+  npd.textContent = on ? el._d : (touch ? 'Tap to play' : 'Click to play');
+};
+rack.addEventListener('pointerover', e => { const el = e.target.closest('.cd'); if (el && e.pointerType === 'mouse') pull(el); });
+rack.addEventListener('click', e => { const el = e.target.closest('.cd'); if (el) play(el); });
+rack.addEventListener('keydown', e => { const el = e.target.closest('.cd'); if (el && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); play(el); } });
+rack.addEventListener('focusin', e => { const el = e.target.closest('.cd'); if (el) pull(el); });
+// start with one pulled out and playing so the hero isn't empty
+setTimeout(() => { if (!out) { pull(rack.children[2]); setTimeout(() => out === rack.children[2] && play(rack.children[2]), 700); } }, 700);
+
+// the pointer light on the feature tiles
+document.querySelectorAll('.tile').forEach(t => t.addEventListener('pointermove', e => {
+  const r = t.getBoundingClientRect(); t.style.setProperty('--mx', e.clientX - r.left + 'px'); t.style.setProperty('--my', e.clientY - r.top + 'px');
+}));
+// lyrics tile: step through the lines
+const lines = [...document.querySelectorAll('#lyr span')]; let li = 0;
+setInterval(() => { lines.forEach((s, i) => s.classList.toggle('on', i === li)); li = (li + 1) % lines.length; }, 1400);
+// fade sections in as they scroll into view
+const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { threshold: .1 });
+document.querySelectorAll('.rise').forEach(el => io.observe(el));
+</script>
+</body>
+</html>
