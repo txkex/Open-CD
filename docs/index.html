@@ -171,11 +171,12 @@ footer a{text-decoration:none}footer a:hover{color:var(--ink)}
 .js .rise{opacity:0;transform:translateY(30px);transition:opacity .8s,transform .8s cubic-bezier(.2,.8,.2,1)}
 .js .rise.in{opacity:1;transform:none}
 
+@media (max-width:1320px){.rack{scale:.86}}
+@media (max-width:1100px){.hero{grid-template-columns:minmax(0,1fr);padding-top:50px}.rack{scale:1}.rackwrap{overflow:hidden}}
 @media (max-width:960px){
-  .hero{grid-template-columns:minmax(0,1fr);padding-top:50px;text-align:left}.rackwrap{overflow:hidden}
   .bento,.steps{grid-template-columns:1fr}.tile.wide,.tile.tall{grid-column:auto;grid-row:auto}.tile.wide>div{max-width:none}.shot{position:relative;right:auto;bottom:auto;width:100%;margin-top:24px;transform:none}
 }
-@media (max-width:560px){
+@media (max-width:700px){
   h1{font-size:44px}.lede{font-size:18px}.cta{flex-direction:column}.cta .btn{justify-content:center}
   .rackwrap{height:auto;padding:250px 0 10px}
   .rack{--gap:0px;height:210px;perspective:900px}
